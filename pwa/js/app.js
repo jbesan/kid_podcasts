@@ -1,5 +1,5 @@
 // Main Application Controller for Kids Podcast PWA
-import { CATEGORIES, DEFAULT_TRANSCRIPT_MODEL, DEFAULT_TTS_MODEL } from './prompts.js';
+import { CATEGORIES, DEFAULT_TRANSCRIPT_MODEL, DEFAULT_THINKING_LEVEL, DEFAULT_TTS_MODEL } from './prompts.js';
 import { generateScript, synthesizePodcastAudio, createTtsBatchJob, checkBatchJobStatus, fetchBatchJobResults } from './gemini.js';
 import { calculateCost } from './cost.js';
 import { formatTime, shareOrDownloadAudio, downloadAudioFileDirect, pcmBase64ToMp3Blob, getPcmDurationSeconds } from './audio.js';
@@ -81,6 +81,7 @@ function initDomElements() {
   elements.apiKeyInput = document.getElementById('api-key-input');
   elements.kidsContextInput = document.getElementById('kids-context-input');
   elements.scriptModelSelect = document.getElementById('script-model-select');
+  elements.thinkingLevelSelect = document.getElementById('thinking-level-select');
   elements.ttsModelSelect = document.getElementById('tts-model-select');
   
   // Player screen elements
@@ -484,7 +485,8 @@ async function startDirectGeneration() {
       duration: state.duration,
       age: state.age,
       context: settings.kidsContext,
-      model: settings.scriptModel || DEFAULT_TRANSCRIPT_MODEL
+      model: settings.scriptModel || DEFAULT_TRANSCRIPT_MODEL,
+      thinkingLevel: settings.thinkingLevel || DEFAULT_THINKING_LEVEL
     });
 
     updateGenerationUI(true, "2/2. Synthèse vocale Studio en cours...", "🎙️ Enregistrement audio multi-locuteurs (~1 à 2 min)...", 50);
@@ -606,6 +608,7 @@ async function startBatchPipeline() {
     updateGenerationUI(true, "Passe 1/2. Écriture des scripts en direct...", `✨ Génération multi-threads (0/${allTasks.length} prêts)...`, 10);
 
     const scriptModel = settings.scriptModel || DEFAULT_TRANSCRIPT_MODEL;
+    const thinkingLevel = settings.thinkingLevel || DEFAULT_THINKING_LEVEL;
 
     await pMap(allTasks, async (ep) => {
       const scriptRes = await generateScript({
@@ -615,7 +618,8 @@ async function startBatchPipeline() {
         duration: ep.duration,
         age: ep.age,
         context: settings.kidsContext,
-        model: scriptModel
+        model: scriptModel,
+        thinkingLevel
       });
 
       ep.scriptItems = scriptRes.items;
@@ -659,10 +663,6 @@ async function startBatchPipeline() {
     // Reset batch builder form
     state.batchGroups = [{ id: 'bg_' + Date.now(), categoryId: CATEGORIES[0].id, topics: [] }];
     renderBatchGroups();
-
-    // Batch successfully created
-    elements.batchProgressBar.style.width = '100%';
-    elements.batchProgressSub.innerText = "Batch soumis avec succès !";
 
     await refreshBatchJobsUI();
     updateLastPollIndicator();
@@ -1458,6 +1458,7 @@ function loadSettingsIntoUI() {
   if (elements.apiKeyInput) elements.apiKeyInput.value = settings.apiKey || '';
   if (elements.kidsContextInput) elements.kidsContextInput.value = settings.kidsContext || '';
   if (elements.scriptModelSelect) elements.scriptModelSelect.value = settings.scriptModel || DEFAULT_TRANSCRIPT_MODEL;
+  if (elements.thinkingLevelSelect) elements.thinkingLevelSelect.value = settings.thinkingLevel || DEFAULT_THINKING_LEVEL;
   if (elements.ttsModelSelect) elements.ttsModelSelect.value = settings.ttsModel || DEFAULT_TTS_MODEL;
 }
 
@@ -1474,9 +1475,10 @@ function saveSettingsFromUI() {
   const apiKey = elements.apiKeyInput?.value?.trim() || '';
   const kidsContext = elements.kidsContextInput?.value?.trim() || '';
   const scriptModel = elements.scriptModelSelect?.value || DEFAULT_TRANSCRIPT_MODEL;
+  const thinkingLevel = elements.thinkingLevelSelect?.value || DEFAULT_THINKING_LEVEL;
   const ttsModel = elements.ttsModelSelect?.value || DEFAULT_TTS_MODEL;
 
-  saveSettings({ apiKey, kidsContext, scriptModel, ttsModel });
+  saveSettings({ apiKey, kidsContext, scriptModel, thinkingLevel, ttsModel });
   closeSettings();
   alert("Réglages enregistrés avec succès !");
 }

@@ -1,11 +1,7 @@
 .env
 .agents/
 .agent/
-__pycache__/
-.pytest_cache/
-venv/
 podcasts/
-.DS_Store
 context.txt
 history.md
-.nicegui/
+.DS_Store

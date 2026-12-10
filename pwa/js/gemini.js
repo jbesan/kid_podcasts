@@ -1,5 +1,5 @@
 // Gemini Client-Side REST API Module for Kids Podcast PWA
-import { buildScriptPrompt, SCRIPT_JSON_SCHEMA, buildTtsPrompt, DEFAULT_TRANSCRIPT_MODEL, DEFAULT_TTS_MODEL } from './prompts.js';
+import { buildScriptPrompt, SCRIPT_JSON_SCHEMA, DEFAULT_TRANSCRIPT_MODEL, DEFAULT_THINKING_LEVEL, DEFAULT_TTS_MODEL } from './prompts.js';
 import { pcmBase64ToMp3Blob, getPcmDurationSeconds } from './audio.js';
 
 const BASE_API_URL = "https://generativelanguage.googleapis.com/v1beta/models";
@@ -73,7 +73,7 @@ async function callGeminiApiWithRetry(model, payload, apiKey, maxRetries = 3) {
 }
 
 /**
- * Generates the podcast script with structured JSON schema.
+ * Generates the podcast script with structured JSON schema using Gemini 4 thinkingLevel.
  */
 export async function generateScript({
   apiKey,
@@ -82,7 +82,8 @@ export async function generateScript({
   duration = 7,
   age = 7,
   context = "",
-  model = DEFAULT_TRANSCRIPT_MODEL
+  model = DEFAULT_TRANSCRIPT_MODEL,
+  thinkingLevel = DEFAULT_THINKING_LEVEL
 }) {
   const prompt = buildScriptPrompt({ category, theme, duration, age, context });
 
@@ -97,18 +98,20 @@ export async function generateScript({
       responseSchema: SCRIPT_JSON_SCHEMA,
       temperature: 0.8,
       thinkingConfig: {
-        thinkingLevel: "high"
+        thinkingLevel: (thinkingLevel || DEFAULT_THINKING_LEVEL).toLowerCase()
       }
     }
   };
 
   const data = await callGeminiApiWithRetry(model, payload, apiKey);
 
-  if (!data.candidates || !data.candidates[0]?.content?.parts?.[0]?.text) {
+  const parts = data.candidates?.[0]?.content?.parts || [];
+  const textPart = parts.find((p) => !p.thought && typeof p.text === "string");
+  if (!textPart) {
     throw new Error("Réponse vide reçue pour la génération du script.");
   }
 
-  const rawJson = data.candidates[0].content.parts[0].text;
+  const rawJson = textPart.text;
   let parsed;
   try {
     parsed = JSON.parse(rawJson);
@@ -119,40 +122,42 @@ export async function generateScript({
   const items = parsed.items || (Array.isArray(parsed) ? parsed : []);
   const pedagogicalPlan = parsed.pedagogical_plan || null;
   const usageMetadata = data.usageMetadata || {};
+  const promptTokens = usageMetadata.promptTokenCount || 0;
+  const candidatesTokens = usageMetadata.candidatesTokenCount || 0;
+  const thoughtsTokens = usageMetadata.thoughtsTokenCount || 0;
+  const totalTokens = usageMetadata.totalTokenCount || (promptTokens + candidatesTokens + thoughtsTokens);
+  const billableOutputTokens = totalTokens > promptTokens
+    ? totalTokens - promptTokens
+    : candidatesTokens + thoughtsTokens;
 
   return {
     items,
     pedagogicalPlan,
     usage: {
-      promptTokens: usageMetadata.promptTokenCount || 0,
-      candidatesTokens: usageMetadata.candidatesTokenCount || 0,
-      totalTokens: usageMetadata.totalTokenCount || 0
+      promptTokens,
+      candidatesTokens: billableOutputTokens,
+      thoughtsTokens,
+      totalTokens
     }
   };
 }
 
 /**
- * Helper to construct contents parts for TTS.
- * Gemini 3.8+ requires structured parts with speechMetadata for each turn in multi-speaker mode.
- * Legacy models (2.5 and 3.1) expect a single formatted transcript text block.
+ * Constructs structured parts with speechMetadata for Gemini 3.8 Flash TTS multi-speaker mode.
  */
-function buildTtsParts(scriptItems, model) {
-  const isNewTtsFormat = model.includes("3.8") || model.startsWith("gemini-3.8");
-  if (isNewTtsFormat) {
-    return (scriptItems || []).map(item => {
-      const rawSpeaker = item.speaker || "Sophie";
-      const speaker = rawSpeaker.toLowerCase().includes("marc") ? "Marc" : "Sophie";
-      let text = item.text || "";
-      text = text.replace(/\[(Sophie|Marc)\s*-\s*([^\]]+)\]/gi, "[$2]");
-      return {
-        text,
-        speechMetadata: {
-          speaker
-        }
-      };
-    });
-  }
-  return [{ text: buildTtsPrompt(scriptItems) }];
+function buildTtsParts(scriptItems) {
+  return (scriptItems || []).map(item => {
+    const rawSpeaker = item.speaker || "Sophie";
+    const speaker = rawSpeaker.toLowerCase().includes("marc") ? "Marc" : "Sophie";
+    let text = item.text || "";
+    text = text.replace(/\[(Sophie|Marc)\s*-\s*([^\]]+)\]/gi, "[$2]");
+    return {
+      text,
+      speechMetadata: {
+        speaker
+      }
+    };
+  });
 }
 
 /**
@@ -163,7 +168,7 @@ export async function synthesizePodcastAudio({
   scriptItems,
   model = DEFAULT_TTS_MODEL
 }) {
-  const parts = buildTtsParts(scriptItems, model);
+  const parts = buildTtsParts(scriptItems);
 
   const payload = {
     contents: [
@@ -253,7 +258,7 @@ export async function createTtsBatchJob({
   const url = `${BASE_API_URL}/${encodeURIComponent(model)}:batchGenerateContent?key=${encodeURIComponent(apiKey.trim())}`;
 
   const inlinedRequests = episodes.map(ep => {
-    const parts = buildTtsParts(ep.scriptItems, model);
+    const parts = buildTtsParts(ep.scriptItems);
     return {
       metadata: {
         episodeId: ep.id,

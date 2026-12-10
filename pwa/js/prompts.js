@@ -1,6 +1,7 @@
 // Prompt templates and configuration for Kids Podcast PWA
 
-export const DEFAULT_TRANSCRIPT_MODEL = "gemini-3.8-flash";
+export const DEFAULT_TRANSCRIPT_MODEL = "gemini-4-hydrogen";
+export const DEFAULT_THINKING_LEVEL = "high";
 export const DEFAULT_TTS_MODEL = "gemini-3.8-flash-tts";
 
 export const CATEGORIES = [
@@ -110,32 +111,3 @@ export const SCRIPT_JSON_SCHEMA = {
   },
   required: ["pedagogical_plan", "items"]
 };
-
-export function buildTtsPrompt(scriptItems) {
-  const header = `# AUDIO PROFILE: Sophie
-- Gender: Female
-- Voice Quality: Warm, melodic, maternal, engaging educator
-- Tone: Joyful, calm, encouraging
-
-# AUDIO PROFILE: Marc
-- Gender: Male
-- Voice Quality: Energetic, enthusiastic, curious boy
-- Tone: Playful, excited, eager to learn
-
-# DIRECTOR'S NOTES
-- High energy storytelling, articulated and clear for children.
-- Sophie leads gently, Marc reacts with excitement and awe.
-
-#### TRANSCRIPT
-`;
-
-  const dialogue = scriptItems.map(item => {
-    const speaker = item.speaker === "Sophie" ? "Sophie" : "Marc";
-    let text = item.text || "";
-    // Clean redundant tags if any
-    text = text.replace(/\[(Sophie|Marc)\s*-\s*([^\]]+)\]/gi, "[$2]");
-    return `${speaker}: ${text}`;
-  }).join("\n");
-
-  return header + dialogue;
-}

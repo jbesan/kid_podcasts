@@ -8,10 +8,15 @@ const STORE_NAME = 'episodes';
 // --- LocalStorage Settings ---
 const SETTINGS_KEY = 'kids_podcast_pwa_settings';
 
+const ALLOWED_SCRIPT_MODELS = ['gemini-4-hydrogen', 'gemini-4-neon'];
+const ALLOWED_THINKING_LEVELS = ['low', 'medium', 'high', 'xhigh'];
+const ALLOWED_TTS_MODELS = ['gemini-3.8-flash-tts'];
+
 export function getSettings() {
   const defaults = {
     apiKey: '',
-    scriptModel: 'gemini-3.8-flash',
+    scriptModel: 'gemini-4-hydrogen',
+    thinkingLevel: 'high',
     ttsModel: 'gemini-3.8-flash-tts',
     kidsContext: 'Deux enfants curieux et dynamiques. Aiment les découvertes, la nature et les aventures.',
     targetAge: 6,
@@ -20,7 +25,18 @@ export function getSettings() {
 
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
-    return raw ? { ...defaults, ...JSON.parse(raw) } : defaults;
+    if (!raw) return defaults;
+    const parsed = { ...defaults, ...JSON.parse(raw) };
+    if (!ALLOWED_SCRIPT_MODELS.includes(parsed.scriptModel)) {
+      parsed.scriptModel = defaults.scriptModel;
+    }
+    if (!ALLOWED_THINKING_LEVELS.includes(parsed.thinkingLevel)) {
+      parsed.thinkingLevel = defaults.thinkingLevel;
+    }
+    if (!ALLOWED_TTS_MODELS.includes(parsed.ttsModel)) {
+      parsed.ttsModel = defaults.ttsModel;
+    }
+    return parsed;
   } catch (e) {
     console.warn("Could not read settings from localStorage:", e);
     return defaults;

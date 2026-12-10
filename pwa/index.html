@@ -416,25 +416,31 @@
       </div>
 
       <!-- Models Selection -->
-      <div class="grid grid-cols-2 gap-2 pt-1 border-t border-slate-800">
-        <div class="space-y-1">
-          <label class="text-[10px] font-bold text-slate-400 uppercase">Script Model</label>
-          <select id="script-model-select" class="w-full bg-slate-950 border border-slate-800 rounded-xl py-1.5 px-2 text-xs text-white focus:outline-none">
-            <option value="gemini-3.8-flash" selected>gemini-3.8-flash (Recommandé - Ultra rapide)</option>
-            <option value="gemini-3.7-flash">gemini-3.7-flash (Rapide & Éco)</option>
-            <option value="gemini-3.1-pro-preview">gemini-3.1-pro-preview (Qualité max)</option>
-            <option value="gemini-2.5-pro">gemini-2.5-pro</option>
-            <option value="gemini-2.5-flash">gemini-2.5-flash</option>
-          </select>
+      <div class="space-y-2 pt-1 border-t border-slate-800">
+        <div class="grid grid-cols-2 gap-2">
+          <div class="space-y-1">
+            <label class="text-[10px] font-bold text-slate-400 uppercase">Script Model</label>
+            <select id="script-model-select" class="w-full bg-slate-950 border border-slate-800 rounded-xl py-1.5 px-2 text-xs text-white focus:outline-none">
+              <option value="gemini-4-hydrogen" selected>Gemini 4 Hydrogen (Rapide)</option>
+              <option value="gemini-4-neon">Gemini 4 Neon (Avancé)</option>
+            </select>
+          </div>
+
+          <div class="space-y-1">
+            <label class="text-[10px] font-bold text-slate-400 uppercase">Raisonnement (Script)</label>
+            <select id="thinking-level-select" class="w-full bg-slate-950 border border-slate-800 rounded-xl py-1.5 px-2 text-xs text-white focus:outline-none">
+              <option value="low">Low (Rapide & éco)</option>
+              <option value="medium">Medium (Équilibré)</option>
+              <option value="high" selected>High (Recommandé)</option>
+              <option value="xhigh">XHigh (Maximum)</option>
+            </select>
+          </div>
         </div>
 
         <div class="space-y-1">
           <label class="text-[10px] font-bold text-slate-400 uppercase">TTS Model</label>
           <select id="tts-model-select" class="w-full bg-slate-950 border border-slate-800 rounded-xl py-1.5 px-2 text-xs text-white focus:outline-none">
-            <option value="gemini-3.8-flash-tts" selected>gemini-3.8-flash-tts (Nouveau - Recommandé)</option>
-            <option value="gemini-2.5-pro-preview-tts">gemini-2.5-pro-preview-tts</option>
-            <option value="gemini-2.5-flash-preview-tts">gemini-2.5-flash-preview-tts</option>
-            <option value="gemini-3.1-flash-tts-preview">gemini-3.1-flash-tts-preview</option>
+            <option value="gemini-3.8-flash-tts" selected>Gemini 3.8 Flash TTS</option>
           </select>
         </div>
       </div>
@@ -456,6 +462,6 @@
   <div id="toast-container" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-2 pointer-events-none w-full max-w-sm px-4"></div>
 
   <!-- App Main JavaScript Module -->
-  <script type="module" src="js/app.js?v=2.6"></script>
+  <script type="module" src="js/app.js?v=2.7"></script>
 </body>
 </html>
