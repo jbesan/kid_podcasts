@@ -82,6 +82,7 @@ function initDomElements() {
   
   // Settings & Header elements
   elements.activeModelLabel = document.getElementById('active-model-label');
+  elements.tabEpisodesBadge = document.getElementById('tab-episodes-badge');
   elements.contextSavedBadge = document.getElementById('context-saved-badge');
   elements.settingsModal = document.getElementById('settings-modal');
   elements.apiKeyInput = document.getElementById('api-key-input');
@@ -91,6 +92,8 @@ function initDomElements() {
   elements.ttsModelSelect = document.getElementById('tts-model-select');
   
   // Player screen elements
+  elements.playerEmptyState = document.getElementById('player-empty-state');
+  elements.playerActiveContent = document.getElementById('player-active-content');
   elements.playerTitle = document.getElementById('player-title');
   elements.playerMeta = document.getElementById('player-meta');
   elements.playerCategory = document.getElementById('player-category');
@@ -423,6 +426,10 @@ function switchScreen(screenName) {
   if (targetScreen) targetScreen.classList.remove('hidden');
   if (targetTab) targetTab.className = "px-3.5 py-1.5 rounded-lg font-semibold bg-indigo-600 text-white transition-all shadow-sm flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500";
   if (targetNav) targetNav.className = "flex flex-col items-center gap-1 text-indigo-400 transition-colors";
+
+  if (screenName === 'player' && !state.activeEpisode && state.episodes.length > 0) {
+    playEpisode(state.episodes[0], false);
+  }
 
   window.scrollTo(0, 0);
 }
@@ -1206,20 +1213,28 @@ function setupAudioListeners() {
   }
 }
 
-function playEpisode(episode) {
+function playEpisode(episode, autoPlay = true) {
   state.activeEpisode = episode;
+
+  if (elements.playerEmptyState) elements.playerEmptyState.classList.add('hidden');
+  if (elements.playerActiveContent) elements.playerActiveContent.classList.remove('hidden');
 
   if (episode.audioBlob) {
     const audioUrl = URL.createObjectURL(episode.audioBlob);
     audioPlayer.src = audioUrl;
     audioPlayer.playbackRate = playbackRates[currentRateIdx];
-    audioPlayer.play().catch(e => console.warn("Autoplay blocked:", e));
+    if (autoPlay) {
+      audioPlayer.play().catch(e => console.warn("Autoplay blocked:", e));
+    } else {
+      isPlaying = false;
+      updatePlayButton();
+    }
   }
 
   if (elements.playerTitle) elements.playerTitle.innerText = episode.theme;
   if (elements.playerCategory) elements.playerCategory.innerText = episode.category;
   if (elements.playerMeta) {
-    elements.playerMeta.innerText = `Sophie & Marc • ${Math.round(episode.durationSeconds / 60)} min (${episode.age} ans)`;
+    elements.playerMeta.innerText = `Sophie & Marc • ${Math.round((episode.durationSeconds || episode.duration * 60) / 60)} min (${episode.age} ans)`;
   }
 
   const catObj = CATEGORIES.find(c => c.name.toLowerCase() === episode.category?.toLowerCase());
@@ -1233,6 +1248,7 @@ function playEpisode(episode) {
 
   renderPedagogicalPlan(episode);
   renderScriptDialogue(episode.scriptItems);
+  renderEpisodesList();
 }
 
 function togglePlayPause() {
@@ -1389,6 +1405,10 @@ function renderEpisodesList() {
   if (elements.episodesCount) {
     elements.episodesCount.innerText = String(totalCount);
   }
+  if (elements.tabEpisodesBadge) {
+    elements.tabEpisodesBadge.innerText = String(totalCount);
+    elements.tabEpisodesBadge.classList.toggle('hidden', totalCount === 0);
+  }
   if (elements.episodesSearchWrapper) {
     elements.episodesSearchWrapper.classList.toggle('hidden', totalCount === 0);
   }
@@ -1422,8 +1442,11 @@ function renderEpisodesList() {
       ? (costVal >= 0.01 ? `${costVal.toFixed(2)}$` : `${costVal.toFixed(3)}$`) 
       : "0.00$";
 
+    const isActive = state.activeEpisode && state.activeEpisode.id === ep.id;
     const card = document.createElement('div');
-    card.className = "bg-slate-900 border border-slate-800 rounded-3xl p-4 space-y-3 hover:border-slate-700 transition-all";
+    card.className = isActive
+      ? "bg-indigo-950/40 border border-indigo-500/70 rounded-3xl p-4 space-y-3 shadow-md shadow-indigo-950/40 transition-all"
+      : "bg-slate-900 border border-slate-800 rounded-3xl p-4 space-y-3 hover:border-slate-700 transition-all";
     card.innerHTML = `
       <div class="flex items-start justify-between gap-2">
         <div class="flex items-center gap-3">
@@ -1499,7 +1522,17 @@ window.downloadEpisodeDirect = (id) => {
 async function deleteEpisodeById(id, event) {
   if (event) event.stopPropagation();
   if (confirm("Supprimer cet épisode ?")) {
+    const wasActive = state.activeEpisode && state.activeEpisode.id === id;
     await deleteEpisode(id);
+    if (wasActive) {
+      audioPlayer.pause();
+      audioPlayer.removeAttribute('src');
+      isPlaying = false;
+      updatePlayButton();
+      state.activeEpisode = null;
+      if (elements.playerActiveContent) elements.playerActiveContent.classList.add('hidden');
+      if (elements.playerEmptyState) elements.playerEmptyState.classList.remove('hidden');
+    }
     await refreshEpisodesList();
     showToast("Épisode supprimé.", "info", 2200);
   }
