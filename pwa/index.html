@@ -41,318 +41,406 @@
     .wave-bar {
       height: 24px;
       transform-origin: center;
+      transform: scaleY(0.25);
       animation: soundwave 1.2s ease-in-out infinite;
+      animation-play-state: paused;
       will-change: transform;
+      transition: opacity 0.2s ease;
+      opacity: 0.45;
+    }
+    .is-playing .wave-bar {
+      animation-play-state: running;
+      opacity: 1;
     }
   </style>
 </head>
-<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col font-sans antialiased select-none">
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col font-sans antialiased">
 
   <!-- TOP HEADER -->
-  <header class="sticky top-0 z-30 px-4 py-3 bg-slate-950/90 backdrop-blur-md border-b border-slate-800/80 flex items-center justify-between">
-    <div class="flex items-center gap-2.5">
-      <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 via-purple-500 to-pink-500 flex items-center justify-center text-white shadow-md shadow-indigo-500/20">
-        <i class="fa-solid fa-microphone-lines text-sm"></i>
+  <header class="sticky top-0 z-30 bg-slate-950/90 backdrop-blur-md border-b border-slate-800/80 select-none">
+    <div class="w-full max-w-lg lg:max-w-6xl mx-auto px-4 lg:px-6 py-3 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 via-purple-500 to-pink-500 flex items-center justify-center text-white shadow-md shadow-indigo-500/20">
+          <i class="fa-solid fa-microphone-lines text-sm"></i>
+        </div>
+        <div>
+          <h1 class="text-sm font-bold text-white tracking-tight">Kids Podcast</h1>
+          <p class="text-[10px] text-slate-400 font-medium">Sophie &amp; Marc • Studio PWA</p>
+        </div>
       </div>
-      <div>
-        <h1 class="text-sm font-bold text-white tracking-tight">Kids Podcast</h1>
-        <p class="text-[10px] text-slate-400 font-medium">Sophie & Marc • PWA</p>
-      </div>
-    </div>
 
-    <div class="flex items-center gap-2">
-      <!-- Settings Button -->
-      <button onclick="openSettings()" class="w-8 h-8 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 flex items-center justify-center transition-colors">
-        <i class="fa-solid fa-gear text-xs"></i>
-      </button>
+      <!-- Desktop Navigation Tabs -->
+      <div class="hidden lg:flex items-center gap-1 bg-slate-900/90 p-1 rounded-xl border border-slate-800 text-xs">
+        <button id="tab-create" onclick="switchScreen('create')" class="px-3.5 py-1.5 rounded-lg font-semibold bg-indigo-600 text-white transition-all shadow-sm flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
+          <i class="fa-solid fa-wand-magic-sparkles text-[11px]"></i>
+          <span>Créer</span>
+        </button>
+        <button id="tab-player" onclick="switchScreen('player')" class="px-3.5 py-1.5 rounded-lg font-medium text-slate-400 hover:text-white transition-all flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
+          <i class="fa-solid fa-circle-play text-[11px]"></i>
+          <span>Écouter</span>
+        </button>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <!-- Active Model Badge -->
+        <button
+          id="active-model-badge"
+          onclick="openSettings()"
+          title="Changer de modèle ou niveau de raisonnement"
+          class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-[11px] font-mono text-indigo-300 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
+          <i class="fa-solid fa-microchip text-[10px] text-indigo-400"></i>
+          <span id="active-model-label">Hydrogen • high</span>
+        </button>
+
+        <!-- Settings Button -->
+        <button
+          onclick="openSettings()"
+          title="Réglages & Clé API"
+          class="w-8 h-8 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
+          <i class="fa-solid fa-gear text-xs"></i>
+        </button>
+      </div>
     </div>
   </header>
 
   <!-- MAIN VIEWPORT CONTAINER -->
-  <main class="flex-1 w-full max-w-lg mx-auto p-4 pb-28 space-y-4">
+  <main class="flex-1 w-full max-w-lg lg:max-w-6xl mx-auto p-4 lg:p-6 pb-28 lg:pb-10">
 
     <!-- ================= SCREEN 1: CREATE ================= -->
-    <section id="screen-create" class="space-y-4">
+    <section id="screen-create" class="space-y-5 lg:space-y-0 lg:grid lg:grid-cols-12 lg:gap-6 lg:items-start">
 
-      <!-- Generation Mode Toggle -->
-      <div class="flex bg-slate-950 p-1 rounded-2xl border border-slate-800">
-        <button 
-          id="mode-btn-direct" 
-          onclick="switchGenerationMode('direct')" 
-          class="flex-1 py-2.5 rounded-xl text-xs font-bold transition-all bg-indigo-600 text-white shadow-md flex items-center justify-center gap-1.5">
-          <i class="fa-solid fa-bolt text-[11px]"></i>
-          <span>Direct (1 podcast)</span>
-        </button>
-        <button 
-          id="mode-btn-batch" 
-          onclick="switchGenerationMode('batch')" 
-          class="flex-1 py-2.5 rounded-xl text-xs font-bold transition-all text-slate-400 hover:text-slate-200 flex items-center justify-center gap-1.5">
-          <i class="fa-solid fa-layer-group text-[11px]"></i>
-          <span>Différé Batch (-50%)</span>
-        </button>
-      </div>
+      <!-- LEFT COLUMN (Desktop Studio Controls) -->
+      <div class="lg:col-span-5 lg:sticky lg:top-20 space-y-4">
 
-      <!-- ================= MODE 1: DIRECT ================= -->
-      <div id="container-mode-direct" class="space-y-4">
-        <!-- 1. Catégories / Univers (10 Univers) -->
-        <div class="space-y-2">
-          <label class="text-xs font-bold text-slate-400 uppercase tracking-wider block">
-            1. Univers
-          </label>
-          <div id="categories-container" class="flex gap-2 overflow-x-auto no-scrollbar pb-1">
-            <!-- Dynamic categories injected by JS -->
+        <!-- Generation Mode Toggle -->
+        <div class="flex bg-slate-900/70 p-1 rounded-2xl border border-slate-800 select-none">
+          <button 
+            id="mode-btn-direct" 
+            onclick="switchGenerationMode('direct')" 
+            class="flex-1 py-2.5 rounded-xl text-xs font-bold transition-all bg-indigo-600 text-white shadow-md flex items-center justify-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
+            <i class="fa-solid fa-bolt text-[11px]"></i>
+            <span>Direct (1 podcast)</span>
+          </button>
+          <button 
+            id="mode-btn-batch" 
+            onclick="switchGenerationMode('batch')" 
+            class="flex-1 py-2.5 rounded-xl text-xs font-bold transition-all text-slate-400 hover:text-slate-200 flex items-center justify-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
+            <i class="fa-solid fa-layer-group text-[11px]"></i>
+            <span>Différé Batch (-50%)</span>
+          </button>
+        </div>
+
+        <!-- ================= MODE 1: DIRECT ================= -->
+        <div id="container-mode-direct" class="space-y-4">
+          <!-- 1. Catégories / Univers -->
+          <div class="space-y-2">
+            <label class="text-xs font-bold text-slate-400 uppercase tracking-wider block">
+              1. Univers
+            </label>
+            <div id="categories-container" class="flex gap-2 overflow-x-auto lg:flex-wrap lg:overflow-visible no-scrollbar pb-1">
+              <!-- Dynamic categories injected by JS -->
+            </div>
+          </div>
+
+          <!-- 2. Sujet du Podcast -->
+          <div class="space-y-1.5">
+            <label for="theme-input" class="text-xs font-bold text-slate-400 uppercase tracking-wider block">
+              2. Sujet
+            </label>
+            <div class="relative">
+              <input 
+                id="theme-input" 
+                type="text" 
+                placeholder="Ex: Les requins, Le Mont Saint-Michel, Le feu..." 
+                class="w-full bg-slate-900 border border-slate-800 rounded-2xl py-3.5 px-4 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus-visible:ring-2 focus-visible:ring-indigo-500/40 transition-colors shadow-inner"
+              />
+            </div>
           </div>
         </div>
 
-        <!-- 2. Sujet du Podcast -->
-        <div class="space-y-1.5">
-          <label class="text-xs font-bold text-slate-400 uppercase tracking-wider block">
-            2. Sujet
-          </label>
-          <div class="relative">
-            <input 
-              id="theme-input" 
-              type="text" 
-              placeholder="Ex: Les requins, Le Mont Saint-Michel, Le feu..." 
-              class="w-full bg-slate-900 border border-slate-800 rounded-2xl py-3.5 px-4 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 transition-colors shadow-inner"
+        <!-- ================= MODE 2: BATCH PROGRESSIVE BUILDER ================= -->
+        <div id="container-mode-batch" class="hidden space-y-3">
+          <div class="flex items-center justify-between">
+            <label class="text-xs font-bold text-slate-400 uppercase tracking-wider block">
+              Univers &amp; Sujets par lot
+            </label>
+            <span id="batch-total-count" class="px-2 py-0.5 bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 rounded-full text-[10px] font-bold font-mono">
+              0 épisode
+            </span>
+          </div>
+
+          <!-- Dynamic list of Univers groups -->
+          <div id="batch-groups-list" class="space-y-3">
+            <!-- Dynamically injected by JS -->
+          </div>
+
+          <!-- Add Univers Button -->
+          <button 
+            type="button" 
+            onclick="addBatchGroup()" 
+            class="w-full py-2.5 bg-slate-900 hover:bg-slate-800 text-indigo-300 hover:text-indigo-200 border border-indigo-500/30 border-dashed rounded-2xl text-xs font-semibold flex items-center justify-center gap-2 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
+            <i class="fa-solid fa-plus text-[11px]"></i>
+            <span>Ajouter un autre univers</span>
+          </button>
+        </div>
+
+        <!-- 3. Âge Cible & Durée (2 colonnes) - Partagés -->
+        <div class="grid grid-cols-2 gap-3">
+          
+          <!-- Âge Cible -->
+          <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3 space-y-2 select-none">
+            <div class="flex items-center justify-between">
+              <label class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">🎯 Âge Cible</label>
+              <span id="age-display" class="text-xs font-bold text-indigo-400">6 ans</span>
+            </div>
+            
+            <div class="flex items-center justify-between bg-slate-950 rounded-xl p-1 border border-slate-800/80">
+              <button onclick="adjustAge(-1)" class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 active:scale-95 text-white flex items-center justify-center font-bold text-sm transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
+                -
+              </button>
+              <span id="age-indicator" class="text-xs font-bold text-white font-mono">6 ans</span>
+              <button onclick="adjustAge(1)" class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 active:scale-95 text-white flex items-center justify-center font-bold text-sm transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
+                +
+              </button>
+            </div>
+          </div>
+
+          <!-- Durée -->
+          <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3 space-y-2 select-none">
+            <label class="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">⏱️ Durée</label>
+            
+            <div class="flex bg-slate-950 p-1 rounded-xl border border-slate-800/80 justify-between gap-1">
+              <button onclick="setDuration(3, this)" class="dur-btn flex-1 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-white transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">3m</button>
+              <button onclick="setDuration(5, this)" class="dur-btn flex-1 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-white transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">5m</button>
+              <button onclick="setDuration(7, this)" class="dur-btn flex-1 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 text-white shadow-sm transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">7m</button>
+              <button onclick="setDuration(10, this)" class="dur-btn flex-1 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-white transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">10m</button>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- 4. Contexte des enfants (Éditable en direct + auto-sauvegarde) -->
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3 space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <label for="kids-context-input" class="text-[11px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+              <span>👨‍👩‍👧‍👦 Contexte des enfants</span>
+            </label>
+            <span id="context-saved-badge" class="text-[10px] font-medium text-emerald-400/90 opacity-0 transition-opacity duration-300">
+              <i class="fa-solid fa-check mr-0.5"></i>Enregistré
+            </span>
+          </div>
+          <textarea 
+            id="kids-context-input" 
+            rows="2"
+            placeholder="Ex: Deux enfants de 7 ans, aiment les dinosaures, la mer et les vacances en Bretagne..." 
+            class="w-full bg-slate-950 border border-slate-800/90 rounded-xl p-2.5 text-xs text-slate-100 placeholder-slate-500 leading-relaxed resize-y min-h-[56px] lg:min-h-[72px] focus:outline-none focus:border-indigo-500 focus-visible:ring-2 focus-visible:ring-indigo-500/40 transition-colors"
+          ></textarea>
+        </div>
+
+        <!-- 5. Bouton Principal Générer -->
+        <button 
+          id="btn-generate" 
+          onclick="handleGenerateClick()" 
+          class="w-full py-4 bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 hover:from-indigo-500 hover:to-pink-500 text-white font-bold rounded-2xl shadow-lg shadow-indigo-600/30 flex items-center justify-center gap-2.5 transition-all transform active:scale-[0.98] select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-400">
+          <i class="fa-solid fa-wand-magic-sparkles text-sm"></i>
+          <span id="btn-generate-text">Générer le Podcast</span>
+        </button>
+
+        <!-- Animation de Génération (Live Progress) -->
+        <div id="progress-card" class="hidden bg-slate-900 border border-indigo-500/40 rounded-3xl p-4 shadow-xl space-y-3">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <div class="w-3 h-3 rounded-full bg-indigo-500 animate-ping"></div>
+              <span id="progress-status" class="text-xs font-bold text-white">Écriture du script pédagogique...</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <span id="progress-timer" class="px-2 py-0.5 bg-slate-950 rounded-lg text-[11px] font-mono text-indigo-300 font-bold border border-slate-800">0:00</span>
+              <span id="progress-pct" class="text-xs font-mono text-indigo-400 font-bold">20%</span>
+            </div>
+          </div>
+
+          <div class="w-full bg-slate-950 rounded-full h-2 overflow-hidden border border-slate-800">
+            <div id="progress-bar" class="bg-gradient-to-r from-indigo-500 to-pink-500 h-full rounded-full transition-all duration-300" style="width: 20%"></div>
+          </div>
+          
+          <p id="progress-sub" class="text-[11px] text-slate-400 italic">5 mots d'anglais &amp; structure radio adaptées...</p>
+        </div>
+
+      </div>
+
+      <!-- RIGHT COLUMN (Desktop Library & Batches) -->
+      <div class="lg:col-span-7 space-y-5">
+
+        <!-- Feed des Batches en cours (Gemini Batch API) -->
+        <div id="batch-jobs-section" class="hidden space-y-3">
+          <div class="flex items-center justify-between px-1">
+            <div class="flex items-center gap-2">
+              <h3 class="text-xs font-bold text-slate-400 uppercase tracking-wider">Batches en cours</h3>
+              <span id="batch-badge-count" class="px-2 py-0.5 bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 rounded-full text-[10px] font-bold font-mono">0</span>
+            </div>
+            <div class="flex items-center gap-2.5">
+              <span id="batch-last-poll-text" class="text-[10px] text-slate-500 hidden font-mono">Dernier check : --:--</span>
+              <button onclick="checkAllBatchesStatus(true)" class="text-[11px] text-indigo-400 hover:text-indigo-300 font-semibold flex items-center gap-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded-lg px-1.5 py-0.5">
+                <i id="batch-refresh-icon" class="fa-solid fa-arrows-rotate text-[10px]"></i>
+                <span>Actualiser</span>
+              </button>
+            </div>
+          </div>
+
+          <div id="batch-jobs-feed" class="space-y-3">
+            <!-- Dynamically populated batch jobs -->
+          </div>
+        </div>
+
+        <!-- Feed des Podcasts Enregistrés -->
+        <div class="space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2 px-1">
+            <div class="flex items-center gap-2">
+              <h3 class="text-xs font-bold text-slate-400 uppercase tracking-wider">Vos Podcasts</h3>
+              <span id="episodes-count" class="px-2 py-0.5 bg-slate-900 text-slate-300 border border-slate-800 rounded-full text-[10px] font-bold font-mono">0</span>
+            </div>
+            <span class="text-[11px] text-indigo-400/90 font-medium">Bibliothèque hors-ligne</span>
+          </div>
+
+          <!-- Search / Filter bar (visible when episodes exist) -->
+          <div id="episodes-search-wrapper" class="hidden relative">
+            <i class="fa-solid fa-magnifying-glass text-slate-500 text-xs absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+            <input
+              id="episodes-search"
+              type="search"
+              placeholder="Filtrer par sujet ou univers..."
+              class="w-full bg-slate-900/90 border border-slate-800 rounded-2xl py-2.5 pl-9 pr-4 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus-visible:ring-2 focus-visible:ring-indigo-500/40 transition-colors"
             />
           </div>
-        </div>
-      </div>
 
-      <!-- ================= MODE 2: BATCH PROGRESSIVE BUILDER ================= -->
-      <div id="container-mode-batch" class="hidden space-y-3">
-        <div class="flex items-center justify-between">
-          <label class="text-xs font-bold text-slate-400 uppercase tracking-wider block">
-            Univers & Sujets par lot
-          </label>
-          <span id="batch-total-count" class="px-2 py-0.5 bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 rounded-full text-[10px] font-bold font-mono">
-            0 épisode
-          </span>
-        </div>
-
-        <!-- Dynamic list of Univers groups -->
-        <div id="batch-groups-list" class="space-y-3">
-          <!-- Dynamically injected by JS -->
-        </div>
-
-        <!-- Add Univers Button -->
-        <button 
-          type="button" 
-          onclick="addBatchGroup()" 
-          class="w-full py-2.5 bg-slate-900 hover:bg-slate-850 text-indigo-300 hover:text-indigo-200 border border-indigo-500/30 border-dashed rounded-2xl text-xs font-semibold flex items-center justify-center gap-2 transition-all">
-          <i class="fa-solid fa-plus text-[11px]"></i>
-          <span>Ajouter un autre univers</span>
-        </button>
-      </div>
-
-      <!-- 3. Âge Cible & Durée (2 colonnes) - Partagés -->
-      <div class="grid grid-cols-2 gap-3">
-        
-        <!-- Âge Cible -->
-        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3 space-y-2">
-          <div class="flex items-center justify-between">
-            <label class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">🎯 Âge Cible</label>
-            <span id="age-display" class="text-xs font-bold text-indigo-400">6 ans</span>
+          <div id="episodes-feed" class="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <!-- Dynamically loaded episodes -->
           </div>
-          
-          <div class="flex items-center justify-between bg-slate-950 rounded-xl p-1 border border-slate-800/80">
-            <button onclick="adjustAge(-1)" class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 active:scale-95 text-white flex items-center justify-center font-bold text-sm transition-all">
-              -
-            </button>
-            <span id="age-indicator" class="text-xs font-bold text-white font-mono">6 ans</span>
-            <button onclick="adjustAge(1)" class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 active:scale-95 text-white flex items-center justify-center font-bold text-sm transition-all">
-              +
-            </button>
+
+          <!-- Empty filter state -->
+          <div id="episodes-empty-filter" class="hidden p-6 text-center bg-slate-900/40 border border-slate-800/80 rounded-3xl space-y-1">
+            <p class="text-xs font-semibold text-slate-300">Aucun épisode ne correspond à ce filtre</p>
+            <p class="text-[11px] text-slate-500">Essayez un autre mot-clé ou videz la recherche.</p>
+          </div>
+
+          <!-- Empty state placeholder -->
+          <div id="empty-feed" class="p-8 text-center bg-slate-900/50 border border-slate-800/80 rounded-3xl space-y-2">
+            <div class="text-3xl">🎙️</div>
+            <p class="text-xs font-semibold text-slate-300">Aucun podcast généré pour l'instant</p>
+            <p class="text-[11px] text-slate-500">Choisissez un sujet et lancez votre premier épisode !</p>
           </div>
         </div>
 
-        <!-- Durée -->
-        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3 space-y-2">
-          <label class="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">⏱️ Durée</label>
-          
-          <div class="flex bg-slate-950 p-1 rounded-xl border border-slate-800/80 justify-between gap-1">
-            <button onclick="setDuration(3, this)" class="dur-btn flex-1 py-1.5 rounded-lg text-xs font-semibold text-slate-400 transition-all">3m</button>
-            <button onclick="setDuration(5, this)" class="dur-btn flex-1 py-1.5 rounded-lg text-xs font-semibold text-slate-400 transition-all">5m</button>
-            <button onclick="setDuration(7, this)" class="dur-btn flex-1 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 text-white shadow-sm transition-all">7m</button>
-            <button onclick="setDuration(10, this)" class="dur-btn flex-1 py-1.5 rounded-lg text-xs font-semibold text-slate-400 transition-all">10m</button>
-          </div>
-        </div>
-
-      </div>
-
-      <!-- 4. Bouton Principal Générer -->
-      <button 
-        id="btn-generate" 
-        onclick="handleGenerateClick()" 
-        class="w-full py-4 bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 hover:from-indigo-500 hover:to-pink-500 text-white font-bold rounded-2xl shadow-lg shadow-indigo-600/30 flex items-center justify-center gap-2.5 transition-all transform active:scale-[0.98]">
-        <i class="fa-solid fa-wand-magic-sparkles text-sm"></i>
-        <span id="btn-generate-text">Générer le Podcast</span>
-      </button>
-
-      <!-- Animation de Génération (Live Progress) -->
-      <div id="progress-card" class="hidden bg-slate-900 border border-indigo-500/40 rounded-3xl p-4 shadow-xl space-y-3">
-        <div class="flex items-center justify-between">
-          <div class="flex items-center gap-2">
-            <div class="w-3 h-3 rounded-full bg-indigo-500 animate-ping"></div>
-            <span id="progress-status" class="text-xs font-bold text-white">Écriture du script pédagogique...</span>
-          </div>
-          <div class="flex items-center gap-2">
-            <span id="progress-timer" class="px-2 py-0.5 bg-slate-950 rounded-lg text-[11px] font-mono text-indigo-300 font-bold border border-slate-800">0:00</span>
-            <span id="progress-pct" class="text-xs font-mono text-indigo-400 font-bold">20%</span>
-          </div>
-        </div>
-
-        <div class="w-full bg-slate-950 rounded-full h-2 overflow-hidden border border-slate-800">
-          <div id="progress-bar" class="bg-gradient-to-r from-indigo-500 to-pink-500 h-full rounded-full transition-all duration-300" style="width: 20%"></div>
-        </div>
-        
-        <p id="progress-sub" class="text-[11px] text-slate-400 italic">5 mots d'anglais & structure radio adaptées...</p>
-      </div>
-
-      <!-- Feed des Batches en cours (Gemini Batch API) -->
-      <div id="batch-jobs-section" class="hidden pt-2 space-y-3">
-        <div class="flex items-center justify-between px-1">
-          <div class="flex items-center gap-2">
-            <h3 class="text-xs font-bold text-slate-400 uppercase tracking-wider">Batches en cours</h3>
-            <span id="batch-badge-count" class="px-2 py-0.5 bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 rounded-full text-[10px] font-bold font-mono">0</span>
-          </div>
-          <div class="flex items-center gap-2.5">
-            <span id="batch-last-poll-text" class="text-[10px] text-slate-500 hidden font-mono">Dernier check : --:--</span>
-            <button onclick="checkAllBatchesStatus(true)" class="text-[11px] text-indigo-400 hover:text-indigo-300 font-semibold flex items-center gap-1.5 transition-colors">
-              <i id="batch-refresh-icon" class="fa-solid fa-arrows-rotate text-[10px]"></i>
-              <span>Actualiser</span>
-            </button>
-          </div>
-        </div>
-
-        <div id="batch-jobs-feed" class="space-y-3">
-          <!-- Dynamically populated batch jobs -->
-        </div>
-      </div>
-
-      <!-- Feed des Podcasts Enregistrés -->
-      <div class="pt-3 space-y-3">
-        <div class="flex items-center justify-between px-1">
-          <h3 class="text-xs font-bold text-slate-400 uppercase tracking-wider">Vos Podcasts</h3>
-          <span class="text-[11px] text-indigo-400 font-medium">Historique hors-ligne</span>
-        </div>
-
-        <div id="episodes-feed" class="space-y-3">
-          <!-- Dynamically loaded episodes -->
-        </div>
-
-        <!-- Empty state placeholder -->
-        <div id="empty-feed" class="p-8 text-center bg-slate-900/50 border border-slate-800/80 rounded-3xl space-y-2">
-          <div class="text-3xl">🎙️</div>
-          <p class="text-xs font-semibold text-slate-300">Aucun podcast généré pour l'instant</p>
-          <p class="text-[11px] text-slate-500">Choisissez un sujet et lancez votre premier épisode !</p>
-        </div>
       </div>
 
     </section>
 
     <!-- ================= SCREEN 2: PLAYER ================= -->
-    <section id="screen-player" class="hidden space-y-4">
+    <section id="screen-player" class="hidden space-y-4 lg:space-y-0 lg:grid lg:grid-cols-12 lg:gap-6 lg:items-start">
       
-      <!-- Big Player Card -->
-      <div class="bg-gradient-to-b from-indigo-950/60 via-slate-900 to-slate-900 border border-indigo-500/30 rounded-3xl p-5 shadow-xl space-y-4">
-        
-        <div class="flex flex-col items-center text-center pt-2">
-          <div id="player-icon" class="w-20 h-20 rounded-3xl bg-gradient-to-tr from-amber-500 via-orange-500 to-pink-500 flex items-center justify-center text-3xl shadow-xl shadow-orange-500/20 mb-2">
-            🎙️
-          </div>
-          <div class="flex items-center justify-center gap-1.5 mb-1.5">
-            <span id="player-category" class="px-2.5 py-0.5 bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 rounded-full text-[10px] font-bold">
-              Nature
-            </span>
-            <span id="player-cost" class="px-2 py-0.5 bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 rounded-full text-[10px] font-bold font-mono flex items-center gap-1">
-              <i class="fa-solid fa-coins text-[9px]"></i>
-              <span id="player-cost-val">0.00$</span>
-            </span>
-          </div>
-          <h2 id="player-title" class="text-base font-extrabold text-white">Sujet de l'histoire</h2>
-          <p id="player-meta" class="text-xs text-slate-400">Sophie & Marc • 7 minutes</p>
-        </div>
+      <!-- LEFT COLUMN: Player + Pedagogy -->
+      <div class="lg:col-span-5 lg:sticky lg:top-20 space-y-4">
 
-        <!-- Waveform visualizer (Fixed 32px height to avoid layout jitter) -->
-        <div class="flex items-center justify-center gap-1.5 h-8 overflow-hidden">
-          <div class="w-1 bg-indigo-500/40 rounded-full wave-bar" style="animation-delay: 0.1s"></div>
-          <div class="w-1 bg-indigo-500/60 rounded-full wave-bar" style="animation-delay: 0.3s"></div>
-          <div class="w-1 bg-indigo-400 rounded-full wave-bar" style="animation-delay: 0.2s"></div>
-          <div class="w-1 bg-indigo-300 rounded-full wave-bar" style="animation-delay: 0.5s"></div>
-          <div class="w-1 bg-pink-400 rounded-full wave-bar" style="animation-delay: 0.4s"></div>
-          <div class="w-1 bg-purple-400 rounded-full wave-bar" style="animation-delay: 0.6s"></div>
-          <div class="w-1 bg-indigo-400 rounded-full wave-bar" style="animation-delay: 0.2s"></div>
-          <div class="w-1 bg-indigo-500/60 rounded-full wave-bar" style="animation-delay: 0.7s"></div>
-        </div>
-
-        <!-- Seek Timeline -->
-        <div class="space-y-1">
-          <div id="player-progress-track" class="relative w-full h-2 bg-slate-950 rounded-full overflow-hidden border border-slate-800 cursor-pointer">
-            <div id="player-progress-bar" class="h-full bg-gradient-to-r from-indigo-500 to-pink-500 rounded-full w-0"></div>
-          </div>
-          <div class="flex justify-between text-[11px] font-mono text-slate-400">
-            <span id="player-time-current">0:00</span>
-            <span id="player-time-total">0:00</span>
-          </div>
-        </div>
-
-        <!-- Playback Controls -->
-        <div class="flex items-center justify-between px-2 pt-1">
-          <button id="btn-speed" onclick="cycleSpeed()" class="px-2.5 py-1.5 rounded-xl bg-slate-800 text-xs font-mono text-indigo-300 font-bold hover:bg-slate-700 active:scale-95 transition-all">
-            1.0x
-          </button>
+        <!-- Big Player Card -->
+        <div class="bg-gradient-to-b from-indigo-950/60 via-slate-900 to-slate-900 border border-indigo-500/30 rounded-3xl p-5 shadow-xl space-y-4">
           
-          <button onclick="skipAudio(-15)" class="w-10 h-10 rounded-full text-slate-300 hover:text-white active:scale-95 flex items-center justify-center text-sm transition-all">
-            <i class="fa-solid fa-rotate-left"></i>
-          </button>
+          <div class="flex flex-col items-center text-center pt-2">
+            <div id="player-icon" class="w-20 h-20 rounded-3xl bg-gradient-to-tr from-amber-500 via-orange-500 to-pink-500 flex items-center justify-center text-3xl shadow-xl shadow-orange-500/20 mb-2 select-none">
+              🎙️
+            </div>
+            <div class="flex items-center justify-center gap-1.5 mb-1.5">
+              <span id="player-category" class="px-2.5 py-0.5 bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 rounded-full text-[10px] font-bold">
+                Nature
+              </span>
+              <span id="player-cost" class="px-2 py-0.5 bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 rounded-full text-[10px] font-bold font-mono flex items-center gap-1">
+                <i class="fa-solid fa-coins text-[9px]"></i>
+                <span id="player-cost-val">0.00$</span>
+              </span>
+            </div>
+            <h2 id="player-title" class="text-base font-extrabold text-white">Sujet de l'histoire</h2>
+            <p id="player-meta" class="text-xs text-slate-400">Sophie &amp; Marc • 7 minutes</p>
+          </div>
 
-          <button id="btn-play-pause" onclick="togglePlayPause()" class="w-14 h-14 rounded-2xl bg-gradient-to-tr from-indigo-600 to-pink-600 text-white flex items-center justify-center text-lg shadow-lg shadow-indigo-600/40 active:scale-95 transition-all">
-            <i class="fa-solid fa-play ml-0.5"></i>
-          </button>
+          <!-- Waveform visualizer (Animated only when playing) -->
+          <div id="player-waveform" class="flex items-center justify-center gap-1.5 h-8 overflow-hidden select-none">
+            <div class="w-1 bg-indigo-500/40 rounded-full wave-bar" style="animation-delay: 0.1s"></div>
+            <div class="w-1 bg-indigo-500/60 rounded-full wave-bar" style="animation-delay: 0.3s"></div>
+            <div class="w-1 bg-indigo-400 rounded-full wave-bar" style="animation-delay: 0.2s"></div>
+            <div class="w-1 bg-indigo-300 rounded-full wave-bar" style="animation-delay: 0.5s"></div>
+            <div class="w-1 bg-pink-400 rounded-full wave-bar" style="animation-delay: 0.4s"></div>
+            <div class="w-1 bg-purple-400 rounded-full wave-bar" style="animation-delay: 0.6s"></div>
+            <div class="w-1 bg-indigo-400 rounded-full wave-bar" style="animation-delay: 0.2s"></div>
+            <div class="w-1 bg-indigo-500/60 rounded-full wave-bar" style="animation-delay: 0.7s"></div>
+          </div>
 
-          <button onclick="skipAudio(15)" class="w-10 h-10 rounded-full text-slate-300 hover:text-white active:scale-95 flex items-center justify-center text-sm transition-all">
-            <i class="fa-solid fa-rotate-right"></i>
-          </button>
+          <!-- Seek Timeline -->
+          <div class="space-y-1 select-none">
+            <div id="player-progress-track" class="relative w-full h-2 bg-slate-950 rounded-full overflow-hidden border border-slate-800 cursor-pointer">
+              <div id="player-progress-bar" class="h-full bg-gradient-to-r from-indigo-500 to-pink-500 rounded-full w-0"></div>
+            </div>
+            <div class="flex justify-between text-[11px] font-mono text-slate-400">
+              <span id="player-time-current">0:00</span>
+              <span id="player-time-total">0:00</span>
+            </div>
+          </div>
 
-          <button onclick="shareCurrentAudio()" title="Partager le podcast" class="w-10 h-10 rounded-xl bg-slate-800 text-slate-300 hover:text-white active:scale-95 flex items-center justify-center text-sm transition-all">
-            <i class="fa-solid fa-arrow-up-from-bracket"></i>
-          </button>
+          <!-- Playback Controls -->
+          <div class="flex items-center justify-between px-2 pt-1 select-none">
+            <button id="btn-speed" onclick="cycleSpeed()" class="px-2.5 py-1.5 rounded-xl bg-slate-800 text-xs font-mono text-indigo-300 font-bold hover:bg-slate-700 active:scale-95 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
+              1.0x
+            </button>
+            
+            <button onclick="skipAudio(-15)" title="Reculer de 15s" class="w-10 h-10 rounded-full text-slate-300 hover:text-white active:scale-95 flex items-center justify-center text-sm transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
+              <i class="fa-solid fa-rotate-left"></i>
+            </button>
+
+            <button id="btn-play-pause" onclick="togglePlayPause()" title="Lecture / Pause" class="w-14 h-14 rounded-2xl bg-gradient-to-tr from-indigo-600 to-pink-600 text-white flex items-center justify-center text-lg shadow-lg shadow-indigo-600/40 active:scale-95 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-400">
+              <i class="fa-solid fa-play ml-0.5"></i>
+            </button>
+
+            <button onclick="skipAudio(15)" title="Avancer de 15s" class="w-10 h-10 rounded-full text-slate-300 hover:text-white active:scale-95 flex items-center justify-center text-sm transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
+              <i class="fa-solid fa-rotate-right"></i>
+            </button>
+
+            <button onclick="shareCurrentAudio()" title="Partager le podcast" class="w-10 h-10 rounded-xl bg-slate-800 text-slate-300 hover:text-white active:scale-95 flex items-center justify-center text-sm transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
+              <i class="fa-solid fa-arrow-up-from-bracket"></i>
+            </button>
+          </div>
+
+        </div>
+
+        <!-- Pedagogical & Vocabulary Card -->
+        <div id="player-pedagogy-card" class="bg-slate-900 border border-slate-800 rounded-3xl p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="text-xs font-bold text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
+              <i class="fa-solid fa-graduation-cap text-indigo-400"></i>
+              Objectif &amp; Vocabulaire Anglais
+            </h3>
+            <span id="player-words-badge" class="px-2 py-0.5 bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 rounded-full text-[10px] font-bold font-mono">
+              5 mots
+            </span>
+          </div>
+
+          <p id="player-learning-goal" class="text-xs text-slate-300 italic leading-relaxed">
+            <!-- Dynamically populated -->
+          </p>
+
+          <!-- English words pills -->
+          <div id="player-english-words" class="flex flex-wrap gap-1.5 pt-1">
+            <!-- Dynamically populated pills -->
+          </div>
         </div>
 
       </div>
 
-      <!-- Pedagogical & Vocabulary Card -->
-      <div id="player-pedagogy-card" class="bg-slate-900 border border-slate-800 rounded-3xl p-4 space-y-3">
-        <div class="flex items-center justify-between">
-          <h3 class="text-xs font-bold text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
-            <i class="fa-solid fa-graduation-cap text-indigo-400"></i>
-            Objectif & Vocabulaire Anglais
-          </h3>
-          <span id="player-words-badge" class="px-2 py-0.5 bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 rounded-full text-[10px] font-bold font-mono">
-            5 mots
-          </span>
-        </div>
-
-        <p id="player-learning-goal" class="text-xs text-slate-300 italic leading-relaxed">
-          <!-- Dynamically populated -->
-        </p>
-
-        <!-- English words pills -->
-        <div id="player-english-words" class="flex flex-wrap gap-1.5 pt-1">
-          <!-- Dynamically populated pills -->
-        </div>
-      </div>
-
-      <!-- Script Dialogue Viewer -->
-      <div class="bg-slate-900 border border-slate-800 rounded-3xl p-4 space-y-3">
+      <!-- RIGHT COLUMN: Full Dialogue Viewer -->
+      <div class="lg:col-span-7 bg-slate-900 border border-slate-800 rounded-3xl p-4 lg:p-5 space-y-3">
         <h3 class="text-xs font-bold text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
           <i class="fa-solid fa-align-left text-indigo-400"></i>
-          Dialogue & Mots d'Anglais
+          Dialogue &amp; Mots d'Anglais
         </h3>
 
-        <div id="script-dialogue-container" class="space-y-2 max-h-60 overflow-y-auto no-scrollbar text-xs">
+        <div id="script-dialogue-container" class="space-y-2 max-h-72 lg:max-h-[72vh] overflow-y-auto pr-1 text-xs">
           <!-- Dynamic dialogue lines -->
         </div>
       </div>
@@ -361,8 +449,8 @@
 
   </main>
 
-  <!-- BOTTOM NAVIGATION TABBAR -->
-  <nav class="fixed bottom-0 left-0 right-0 h-16 bg-slate-950/95 backdrop-blur-lg border-t border-slate-800/80 px-8 flex items-center justify-around z-30">
+  <!-- BOTTOM NAVIGATION TABBAR (Mobile only) -->
+  <nav class="lg:hidden fixed bottom-0 left-0 right-0 h-16 bg-slate-950/95 backdrop-blur-lg border-t border-slate-800/80 px-8 flex items-center justify-around z-30 select-none">
     <button onclick="switchScreen('create')" id="nav-create" class="flex flex-col items-center gap-1 text-indigo-400">
       <i class="fa-solid fa-wand-magic-sparkles text-sm"></i>
       <span class="text-[10px] font-semibold">Créer</span>
@@ -381,55 +469,47 @@
 
   <!-- SETTINGS MODAL DIALOG -->
   <div id="settings-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
-    <div class="w-full max-w-md bg-slate-900 border border-slate-800 rounded-t-3xl sm:rounded-3xl p-5 space-y-4 shadow-2xl">
+    <div id="settings-modal-panel" class="w-full max-w-md bg-slate-900 border border-slate-800 rounded-t-3xl sm:rounded-3xl p-5 space-y-4 shadow-2xl">
       <div class="flex items-center justify-between">
-        <h3 class="text-sm font-bold text-white flex items-center gap-2">
-          <i class="fa-solid fa-sliders text-indigo-400"></i>
-          Réglages & Clé API
-        </h3>
-        <button onclick="closeSettings()" class="text-slate-400 hover:text-white p-1">
+        <div class="flex items-center gap-2">
+          <h3 class="text-sm font-bold text-white flex items-center gap-2">
+            <i class="fa-solid fa-sliders text-indigo-400"></i>
+            Réglages &amp; Clé API
+          </h3>
+          <span class="px-1.5 py-0.5 rounded-md bg-slate-800 text-[10px] font-mono text-slate-400">v2.8</span>
+        </div>
+        <button onclick="closeSettings()" title="Fermer (Échap)" class="text-slate-400 hover:text-white p-1 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
           <i class="fa-solid fa-xmark text-sm"></i>
         </button>
       </div>
 
       <!-- API Key -->
       <div class="space-y-1.5">
-        <label class="text-xs font-semibold text-slate-300">Clé Google AI Studio</label>
+        <label for="api-key-input" class="text-xs font-semibold text-slate-300">Clé Google AI Studio</label>
         <input 
           id="api-key-input" 
           type="password" 
           placeholder="AIzaSy..." 
-          class="w-full bg-slate-950 border border-slate-800 rounded-xl py-2 px-3 text-xs text-white font-mono focus:outline-none focus:border-indigo-500"
+          class="w-full bg-slate-950 border border-slate-800 rounded-xl py-2.5 px-3 text-xs text-white font-mono focus:outline-none focus:border-indigo-500 focus-visible:ring-2 focus-visible:ring-indigo-500/40"
         />
-        <p class="text-[10px] text-slate-500">🔒 Stockée uniquement sur ce téléphone (localStorage).</p>
-      </div>
-
-      <!-- Default Context -->
-      <div class="space-y-1.5">
-        <label class="text-xs font-semibold text-slate-300">Contexte habituel des enfants</label>
-        <textarea 
-          id="kids-context-input" 
-          rows="3" 
-          placeholder="Ex: Deux enfants de 7 ans, aiment les dinosaures, la mer et la vie en forêt..." 
-          class="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-white leading-relaxed focus:outline-none focus:border-indigo-500"
-        ></textarea>
+        <p class="text-[10px] text-slate-500">🔒 Stockée uniquement sur cet appareil (localStorage).</p>
       </div>
 
       <!-- Models Selection -->
-      <div class="space-y-2 pt-1 border-t border-slate-800">
+      <div class="space-y-2.5 pt-2 border-t border-slate-800">
         <div class="grid grid-cols-2 gap-2">
           <div class="space-y-1">
-            <label class="text-[10px] font-bold text-slate-400 uppercase">Script Model</label>
-            <select id="script-model-select" class="w-full bg-slate-950 border border-slate-800 rounded-xl py-1.5 px-2 text-xs text-white focus:outline-none">
+            <label for="script-model-select" class="text-[10px] font-bold text-slate-400 uppercase">Script Model</label>
+            <select id="script-model-select" class="w-full bg-slate-950 border border-slate-800 rounded-xl py-2 px-2.5 text-xs text-white focus:outline-none focus:border-indigo-500">
               <option value="gemini-4-hydrogen" selected>Gemini 4 Hydrogen (Rapide)</option>
               <option value="gemini-4-neon">Gemini 4 Neon (Avancé)</option>
             </select>
           </div>
 
           <div class="space-y-1">
-            <label class="text-[10px] font-bold text-slate-400 uppercase">Raisonnement (Script)</label>
-            <select id="thinking-level-select" class="w-full bg-slate-950 border border-slate-800 rounded-xl py-1.5 px-2 text-xs text-white focus:outline-none">
-              <option value="low">Low (Rapide & éco)</option>
+            <label for="thinking-level-select" class="text-[10px] font-bold text-slate-400 uppercase">Raisonnement (Script)</label>
+            <select id="thinking-level-select" class="w-full bg-slate-950 border border-slate-800 rounded-xl py-2 px-2.5 text-xs text-white focus:outline-none focus:border-indigo-500">
+              <option value="low">Low (Rapide &amp; éco)</option>
               <option value="medium">Medium (Équilibré)</option>
               <option value="high" selected>High (Recommandé)</option>
               <option value="xhigh">XHigh (Maximum)</option>
@@ -438,8 +518,8 @@
         </div>
 
         <div class="space-y-1">
-          <label class="text-[10px] font-bold text-slate-400 uppercase">TTS Model</label>
-          <select id="tts-model-select" class="w-full bg-slate-950 border border-slate-800 rounded-xl py-1.5 px-2 text-xs text-white focus:outline-none">
+          <label for="tts-model-select" class="text-[10px] font-bold text-slate-400 uppercase">TTS Model</label>
+          <select id="tts-model-select" class="w-full bg-slate-950 border border-slate-800 rounded-xl py-2 px-2.5 text-xs text-white focus:outline-none focus:border-indigo-500">
             <option value="gemini-3.8-flash-tts" selected>Gemini 3.8 Flash TTS</option>
           </select>
         </div>
@@ -447,10 +527,10 @@
 
       <!-- Action buttons -->
       <div class="flex gap-2 pt-2">
-        <button onclick="saveSettingsFromUI()" class="flex-1 py-3 bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-xl text-xs shadow-md transition-all">
+        <button onclick="saveSettingsFromUI()" class="flex-1 py-3 bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-xl text-xs shadow-md transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400">
           Enregistrer
         </button>
-        <button onclick="closeSettings()" class="px-4 py-3 bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold rounded-xl text-xs transition-all">
+        <button onclick="closeSettings()" class="px-4 py-3 bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold rounded-xl text-xs transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-500">
           Annuler
         </button>
       </div>
@@ -459,9 +539,9 @@
   </div>
 
   <!-- Toast Notification Container -->
-  <div id="toast-container" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-2 pointer-events-none w-full max-w-sm px-4"></div>
+  <div id="toast-container" class="fixed bottom-20 lg:bottom-6 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-2 pointer-events-none w-full max-w-sm px-4"></div>
 
   <!-- App Main JavaScript Module -->
-  <script type="module" src="js/app.js?v=2.7"></script>
+  <script type="module" src="js/app.js?v=2.8"></script>
 </body>
 </html>

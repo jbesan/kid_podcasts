@@ -62,6 +62,10 @@ function initDomElements() {
   elements.progressTimer = document.getElementById('progress-timer');
   elements.episodesFeed = document.getElementById('episodes-feed');
   elements.emptyFeed = document.getElementById('empty-feed');
+  elements.episodesCount = document.getElementById('episodes-count');
+  elements.episodesSearchWrapper = document.getElementById('episodes-search-wrapper');
+  elements.episodesSearch = document.getElementById('episodes-search');
+  elements.episodesEmptyFilter = document.getElementById('episodes-empty-filter');
 
   // Mode Toggle & Containers
   elements.modeBtnDirect = document.getElementById('mode-btn-direct');
@@ -76,7 +80,9 @@ function initDomElements() {
   elements.batchBadgeCount = document.getElementById('batch-badge-count');
   elements.batchJobsFeed = document.getElementById('batch-jobs-feed');
   
-  // Settings elements
+  // Settings & Header elements
+  elements.activeModelLabel = document.getElementById('active-model-label');
+  elements.contextSavedBadge = document.getElementById('context-saved-badge');
   elements.settingsModal = document.getElementById('settings-modal');
   elements.apiKeyInput = document.getElementById('api-key-input');
   elements.kidsContextInput = document.getElementById('kids-context-input');
@@ -89,6 +95,7 @@ function initDomElements() {
   elements.playerMeta = document.getElementById('player-meta');
   elements.playerCategory = document.getElementById('player-category');
   elements.playerIcon = document.getElementById('player-icon');
+  elements.playerWaveform = document.getElementById('player-waveform');
   elements.playerTimeCurrent = document.getElementById('player-time-current');
   elements.playerTimeTotal = document.getElementById('player-time-total');
   elements.playerProgressBar = document.getElementById('player-progress-bar');
@@ -107,16 +114,24 @@ function initDomElements() {
 document.addEventListener('DOMContentLoaded', async () => {
   initDomElements();
   loadSettingsIntoUI();
+  updateActiveModelBadge();
+  setupInteractiveListeners();
   renderCategories();
   renderBatchGroups();
   setupAudioListeners();
   await refreshEpisodesList();
   await refreshBatchJobsUI();
 
-  // Register Service Worker
+  // Register Service Worker (auto-update without HTTP cache delay)
   if ('serviceWorker' in navigator) {
     try {
-      await navigator.serviceWorker.register('./sw.js');
+      const hadController = Boolean(navigator.serviceWorker.controller);
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (hadController) {
+          window.location.reload();
+        }
+      });
+      await navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' });
       console.log("PWA Service Worker registered successfully.");
     } catch (e) {
       console.warn("Service Worker registration failed:", e);
@@ -397,7 +412,7 @@ function switchScreen(screenName) {
     const nav = document.getElementById(`nav-${s}`);
     
     if (el) el.classList.add('hidden');
-    if (tab) tab.className = "px-3 py-1 rounded-lg font-medium text-slate-400 hover:text-white transition-all";
+    if (tab) tab.className = "px-3.5 py-1.5 rounded-lg font-medium text-slate-400 hover:text-white transition-all flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500";
     if (nav) nav.className = "flex flex-col items-center gap-1 text-slate-500 hover:text-slate-300 transition-colors";
   });
 
@@ -406,7 +421,7 @@ function switchScreen(screenName) {
   const targetNav = document.getElementById(`nav-${screenName}`);
 
   if (targetScreen) targetScreen.classList.remove('hidden');
-  if (targetTab) targetTab.className = "px-3 py-1 rounded-lg font-medium bg-indigo-600 text-white transition-all shadow-sm";
+  if (targetTab) targetTab.className = "px-3.5 py-1.5 rounded-lg font-semibold bg-indigo-600 text-white transition-all shadow-sm flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500";
   if (targetNav) targetNav.className = "flex flex-col items-center gap-1 text-indigo-400 transition-colors";
 
   window.scrollTo(0, 0);
@@ -443,16 +458,21 @@ async function handleGenerateClick() {
 async function startDirectGeneration() {
   const theme = elements.themeInput?.value?.trim();
   if (!theme) {
-    alert("Veuillez saisir un sujet pour le podcast (ex: Les requins, Le Mont Saint-Michel...)");
+    showToast("Veuillez saisir un sujet pour le podcast (ex: Les requins, Le Mont Saint-Michel...)", "warning");
     elements.themeInput?.focus();
     return;
   }
 
   const settings = getSettings();
   if (!settings.apiKey) {
-    alert("Veuillez d'abord configurer votre clé Google AI Studio dans les Réglages ⚙️.");
+    showToast("Veuillez d'abord configurer votre clé Google AI Studio dans les Réglages.", "warning");
     openSettings();
     return;
+  }
+
+  const liveContext = elements.kidsContextInput ? elements.kidsContextInput.value.trim() : settings.kidsContext;
+  if (liveContext !== settings.kidsContext) {
+    saveSettings({ kidsContext: liveContext });
   }
 
   state.isGenerating = true;
@@ -484,7 +504,7 @@ async function startDirectGeneration() {
       theme,
       duration: state.duration,
       age: state.age,
-      context: settings.kidsContext,
+      context: liveContext,
       model: settings.scriptModel || DEFAULT_TRANSCRIPT_MODEL,
       thinkingLevel: settings.thinkingLevel || DEFAULT_THINKING_LEVEL
     });
@@ -544,7 +564,7 @@ async function startDirectGeneration() {
   } catch (error) {
     clearInterval(timerInterval);
     console.error("Erreur de génération:", error);
-    alert(`Erreur lors de la génération : ${error.message}`);
+    showToast(`Erreur lors de la génération : ${error.message}`, "error", 6000);
     updateGenerationUI(false);
   } finally {
     clearInterval(timerInterval);
@@ -561,9 +581,14 @@ async function startDirectGeneration() {
 async function startBatchPipeline() {
   const settings = getSettings();
   if (!settings.apiKey) {
-    alert("Veuillez d'abord configurer votre clé Google AI Studio dans les Réglages ⚙️.");
+    showToast("Veuillez d'abord configurer votre clé Google AI Studio dans les Réglages.", "warning");
     openSettings();
     return;
+  }
+
+  const liveContext = elements.kidsContextInput ? elements.kidsContextInput.value.trim() : settings.kidsContext;
+  if (liveContext !== settings.kidsContext) {
+    saveSettings({ kidsContext: liveContext });
   }
 
   // Collect all topics with their category
@@ -585,7 +610,7 @@ async function startBatchPipeline() {
   });
 
   if (allTasks.length === 0) {
-    alert("Veuillez ajouter au moins un sujet dans vos univers avant de lancer le batch.");
+    showToast("Ajoutez au moins un sujet dans vos univers avant de lancer le batch.", "warning");
     return;
   }
 
@@ -617,7 +642,7 @@ async function startBatchPipeline() {
         theme: ep.theme,
         duration: ep.duration,
         age: ep.age,
-        context: settings.kidsContext,
+        context: liveContext,
         model: scriptModel,
         thinkingLevel
       });
@@ -1220,6 +1245,9 @@ function togglePlayPause() {
 }
 
 function updatePlayButton() {
+  if (elements.playerWaveform) {
+    elements.playerWaveform.classList.toggle('is-playing', isPlaying);
+  }
   if (!elements.btnPlayPause) return;
   elements.btnPlayPause.innerHTML = isPlaying 
     ? `<i class="fa-solid fa-pause"></i>`
@@ -1240,7 +1268,7 @@ function cycleSpeed() {
 
 async function shareCurrentAudio() {
   if (!state.activeEpisode || !state.activeEpisode.audioBlob) {
-    alert("Aucun fichier audio à partager.");
+    showToast("Aucun fichier audio à partager.", "warning");
     return;
   }
   const filename = `${state.activeEpisode.category} - ${state.activeEpisode.theme}.mp3`;
@@ -1350,18 +1378,42 @@ function renderScriptDialogue(scriptItems) {
 // --- Episodes Feed & History ---
 async function refreshEpisodesList() {
   state.episodes = await getAllEpisodes();
+  renderEpisodesList();
+}
 
+function renderEpisodesList() {
   if (!elements.episodesFeed) return;
   elements.episodesFeed.innerHTML = '';
 
-  if (state.episodes.length === 0) {
+  const totalCount = state.episodes.length;
+  if (elements.episodesCount) {
+    elements.episodesCount.innerText = String(totalCount);
+  }
+  if (elements.episodesSearchWrapper) {
+    elements.episodesSearchWrapper.classList.toggle('hidden', totalCount === 0);
+  }
+
+  if (totalCount === 0) {
     if (elements.emptyFeed) elements.emptyFeed.classList.remove('hidden');
+    if (elements.episodesEmptyFilter) elements.episodesEmptyFilter.classList.add('hidden');
     return;
   }
 
   if (elements.emptyFeed) elements.emptyFeed.classList.add('hidden');
 
-  state.episodes.forEach(ep => {
+  const query = (elements.episodesSearch?.value || '').trim().toLowerCase();
+  const filtered = query
+    ? state.episodes.filter(ep =>
+        (ep.theme || '').toLowerCase().includes(query) ||
+        (ep.category || '').toLowerCase().includes(query)
+      )
+    : state.episodes;
+
+  if (elements.episodesEmptyFilter) {
+    elements.episodesEmptyFilter.classList.toggle('hidden', filtered.length > 0);
+  }
+
+  filtered.forEach(ep => {
     const catObj = CATEGORIES.find(c => c.name.toLowerCase() === ep.category?.toLowerCase());
     const icon = catObj ? catObj.icon : "🎙️";
     const mins = Math.round((ep.durationSeconds || ep.duration * 60) / 60);
@@ -1440,7 +1492,7 @@ window.downloadEpisodeDirect = (id) => {
     const filename = `${ep.category} - ${ep.theme}.mp3`;
     downloadAudioFileDirect(ep.audioBlob, filename);
   } else {
-    alert("Fichier audio non disponible.");
+    showToast("Fichier audio non disponible.", "warning");
   }
 };
 
@@ -1449,7 +1501,72 @@ async function deleteEpisodeById(id, event) {
   if (confirm("Supprimer cet épisode ?")) {
     await deleteEpisode(id);
     await refreshEpisodesList();
+    showToast("Épisode supprimé.", "info", 2200);
   }
+}
+
+// --- Interactive UI Listeners (Keyboard, Auto-save Context, Search) ---
+let contextSaveTimer = null;
+let contextBadgeTimer = null;
+
+function setupInteractiveListeners() {
+  // Enter key on direct theme input
+  if (elements.themeInput) {
+    elements.themeInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !state.isGenerating) {
+        e.preventDefault();
+        handleGenerateClick();
+      }
+    });
+  }
+
+  // Auto-save kids context from main screen
+  if (elements.kidsContextInput) {
+    elements.kidsContextInput.addEventListener('input', () => {
+      clearTimeout(contextSaveTimer);
+      contextSaveTimer = setTimeout(() => {
+        const kidsContext = elements.kidsContextInput.value.trim();
+        saveSettings({ kidsContext });
+        if (elements.contextSavedBadge) {
+          elements.contextSavedBadge.classList.remove('opacity-0');
+          clearTimeout(contextBadgeTimer);
+          contextBadgeTimer = setTimeout(() => {
+            elements.contextSavedBadge?.classList.add('opacity-0');
+          }, 1500);
+        }
+      }, 350);
+    });
+  }
+
+  // Live filter on episodes library
+  if (elements.episodesSearch) {
+    elements.episodesSearch.addEventListener('input', () => {
+      renderEpisodesList();
+    });
+  }
+
+  // Close settings modal on Escape or backdrop click
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && elements.settingsModal && !elements.settingsModal.classList.contains('hidden')) {
+      closeSettings();
+    }
+  });
+  if (elements.settingsModal) {
+    elements.settingsModal.addEventListener('click', (e) => {
+      if (e.target === elements.settingsModal) {
+        closeSettings();
+      }
+    });
+  }
+}
+
+function updateActiveModelBadge() {
+  if (!elements.activeModelLabel) return;
+  const settings = getSettings();
+  const model = settings.scriptModel || DEFAULT_TRANSCRIPT_MODEL;
+  const level = settings.thinkingLevel || DEFAULT_THINKING_LEVEL;
+  const shortName = model.includes('neon') ? 'Neon' : 'Hydrogen';
+  elements.activeModelLabel.innerText = `${shortName} • ${level}`;
 }
 
 // --- Settings Management ---
@@ -1473,12 +1590,13 @@ function closeSettings() {
 
 function saveSettingsFromUI() {
   const apiKey = elements.apiKeyInput?.value?.trim() || '';
-  const kidsContext = elements.kidsContextInput?.value?.trim() || '';
+  const kidsContext = elements.kidsContextInput?.value?.trim() || getSettings().kidsContext || '';
   const scriptModel = elements.scriptModelSelect?.value || DEFAULT_TRANSCRIPT_MODEL;
   const thinkingLevel = elements.thinkingLevelSelect?.value || DEFAULT_THINKING_LEVEL;
   const ttsModel = elements.ttsModelSelect?.value || DEFAULT_TTS_MODEL;
 
   saveSettings({ apiKey, kidsContext, scriptModel, thinkingLevel, ttsModel });
+  updateActiveModelBadge();
   closeSettings();
-  alert("Réglages enregistrés avec succès !");
+  showToast("Réglages enregistrés !", "success", 2500);
 }
