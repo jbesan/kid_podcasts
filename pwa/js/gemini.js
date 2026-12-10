@@ -496,6 +496,249 @@ export async function checkBatchJobStatus({ apiKey, jobName, fullPayload = false
 }
 
 /**
+ * Helper to extract audio & usage from a single raw batch response item.
+ */
+function parseBatchItem(item, index) {
+  const resp = item?.response || {};
+  const candidate = resp.candidates?.[0];
+  let audioBase64 = null;
+  if (candidate?.content?.parts) {
+    for (const part of candidate.content.parts) {
+      if (part.inlineData?.data) {
+        audioBase64 = part.inlineData.data;
+        break;
+      }
+    }
+  }
+
+  const usage = resp.usageMetadata || {};
+  const episodeId = item?.metadata?.episodeId || item?.key;
+  console.log(`[KidsPodcasts Batch] Item #${index} [${item?.metadata?.theme || 'sans titre'}]: episodeId=${episodeId}, hasAudio=${Boolean(audioBase64)}, audioBase64Length=${audioBase64 ? audioBase64.length : 0}`);
+
+  return {
+    metadata: item?.metadata || {},
+    episodeId,
+    audioBase64,
+    usage: {
+      promptTokens: usage.promptTokenCount || 0,
+      candidatesTokens: usage.candidatesTokenCount || 0
+    },
+    error: item?.error || (!audioBase64 ? "Aucune donnée audio reçue" : null)
+  };
+}
+
+/**
+ * Streams a JSONL response file line-by-line (never concatenates >512MB into one JS string).
+ */
+async function streamJsonlResponses(fileResp, onItem) {
+  let count = 0;
+  if (!fileResp.body || !fileResp.body.getReader) {
+    const text = await fileResp.text();
+    for (const line of text.split('\n')) {
+      if (!line.trim()) continue;
+      await onItem(parseBatchItem(JSON.parse(line), count), count);
+      count++;
+    }
+    return count;
+  }
+
+  const reader = fileResp.body.getReader();
+  const decoder = new TextDecoder("utf-8");
+  let remainder = "";
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    remainder += decoder.decode(value, { stream: true });
+    let nlIdx;
+    while ((nlIdx = remainder.indexOf('\n')) !== -1) {
+      const line = remainder.slice(0, nlIdx).trim();
+      remainder = remainder.slice(nlIdx + 1);
+      if (line) {
+        await onItem(parseBatchItem(JSON.parse(line), count), count);
+        count++;
+      }
+    }
+  }
+  remainder += decoder.decode();
+  if (remainder.trim()) {
+    await onItem(parseBatchItem(JSON.parse(remainder.trim()), count), count);
+    count++;
+  }
+  return count;
+}
+
+/**
+ * Streams a Gemini Batch job's full response and invokes `onItem(parsedItem, index)`
+ * for each episode as soon as its JSON object finishes arriving.
+ * Avoids V8's ~512MB String length limit (`RangeError: Invalid string length`) on large PCM audio batches.
+ */
+export async function streamBatchJobResults({ apiKey, jobName, onItem, onProgress }) {
+  if (!apiKey || !jobName) {
+    throw new Error("Clé API ou identifiant de batch manquant.");
+  }
+
+  const cleanName = jobName.startsWith('/') ? jobName.substring(1) : jobName;
+  const keyParam = `key=${encodeURIComponent(apiKey.trim())}`;
+  const fullUrl = `https://generativelanguage.googleapis.com/v1beta/${cleanName}?${keyParam}&fields=name,done,error,metadata,response`;
+
+  console.log(`[KidsPodcasts Batch] 🚀 Téléchargement en streaming du lot ${cleanName}...`);
+  const fullResp = await fetch(fullUrl, {
+    method: "GET",
+    headers: {
+      "Content-Type": "application/json",
+      "x-goog-api-key": apiKey.trim()
+    }
+  });
+
+  if (!fullResp.ok) {
+    const errText = await fullResp.text();
+    let errMsg = errText;
+    try {
+      const errJson = JSON.parse(errText);
+      errMsg = errJson.error?.message || errText;
+    } catch (_) {}
+    throw new Error(`Erreur téléchargement payload (${fullResp.status}): ${errMsg}`);
+  }
+
+  if (!fullResp.body || !fullResp.body.getReader) {
+    const fullData = await fullResp.json();
+    const results = await fetchBatchJobResults({ apiKey, batchData: fullData });
+    for (let i = 0; i < results.length; i++) {
+      await onItem(results[i], i);
+    }
+    return results.length;
+  }
+
+  const reader = fullResp.body.getReader();
+  const decoder = new TextDecoder("utf-8");
+
+  let mode = "SEARCH_ARRAY"; // SEARCH_ARRAY | IN_ARRAY | DONE
+  let headerBuf = "";
+  let totalBytes = 0;
+  let lastLoggedMb = 0;
+
+  // Brace-depth state for streaming each element inside "inlinedResponses": [ ... ]
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  let itemParts = [];
+  let itemCount = 0;
+
+  const processArrayChunk = async (chunk, startIdx = 0) => {
+    let sliceStart = depth > 0 ? startIdx : -1;
+    for (let i = startIdx; i < chunk.length; i++) {
+      const ch = chunk[i];
+      if (inString) {
+        if (escaped) {
+          escaped = false;
+        } else if (ch === '\\') {
+          escaped = true;
+        } else if (ch === '"') {
+          inString = false;
+        }
+        continue;
+      }
+
+      if (ch === '"') {
+        inString = true;
+      } else if (ch === '{') {
+        if (depth === 0) {
+          sliceStart = i;
+        }
+        depth++;
+      } else if (ch === '}') {
+        depth--;
+        if (depth === 0 && sliceStart !== -1) {
+          itemParts.push(chunk.slice(sliceStart, i + 1));
+          const itemJson = itemParts.join('');
+          itemParts = [];
+          sliceStart = -1;
+          const rawItem = JSON.parse(itemJson);
+          await onItem(parseBatchItem(rawItem, itemCount), itemCount);
+          itemCount++;
+        }
+      } else if (ch === ']' && depth === 0) {
+        mode = "DONE";
+        return;
+      }
+    }
+
+    if (depth > 0 && sliceStart !== -1) {
+      itemParts.push(chunk.slice(sliceStart));
+    }
+  };
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+
+    totalBytes += value.length;
+    const currentMb = totalBytes / (1024 * 1024);
+    if (currentMb - lastLoggedMb >= 10) {
+      lastLoggedMb = Math.floor(currentMb / 10) * 10;
+      console.log(`[KidsPodcasts Batch] 📥 Streaming : ${currentMb.toFixed(1)} Mo reçus (${itemCount} épisodes traités)...`);
+      if (onProgress) onProgress({ mbReceived: currentMb, itemCount });
+    }
+
+    if (mode === "DONE") {
+      // Drain remaining trailing bytes without buffering
+      continue;
+    }
+
+    const textChunk = decoder.decode(value, { stream: true });
+
+    if (mode === "SEARCH_ARRAY") {
+      headerBuf += textChunk;
+      const match = /"inlinedResponses"\s*:\s*\[/.exec(headerBuf);
+      if (match) {
+        mode = "IN_ARRAY";
+        const afterBracket = headerBuf.slice(match.index + match[0].length);
+        headerBuf = "";
+        await processArrayChunk(afterBracket, 0);
+      } else if (headerBuf.length > 512 * 1024) {
+        // Keep tail to preserve potential split match
+        headerBuf = headerBuf.slice(-4096);
+      }
+    } else if (mode === "IN_ARRAY") {
+      await processArrayChunk(textChunk, 0);
+    }
+  }
+
+  const finalTail = decoder.decode();
+  if (finalTail) {
+    if (mode === "IN_ARRAY") {
+      await processArrayChunk(finalTail, 0);
+    } else if (mode === "SEARCH_ARRAY") {
+      headerBuf += finalTail;
+    }
+  }
+
+  console.log(`[KidsPodcasts Batch] 📥 Streaming terminé : ${(totalBytes / (1024 * 1024)).toFixed(2)} Mo lus, ${itemCount} épisodes extraits.`);
+
+  if (itemCount > 0) {
+    return itemCount;
+  }
+
+  // Fallback Case 2: Response file (JSONL) when no inlinedResponses array was found
+  if (headerBuf.trim()) {
+    const metaData = JSON.parse(headerBuf);
+    const responsesFile = metaData.response?.responsesFile || metaData.dest?.fileName;
+    if (responsesFile) {
+      console.log(`[KidsPodcasts Batch] 📄 Téléchargement JSONL en streaming : ${responsesFile}`);
+      const fileUrl = `https://generativelanguage.googleapis.com/download/v1beta/${responsesFile}:download?alt=media&key=${encodeURIComponent(apiKey.trim())}`;
+      const fileResp = await fetch(fileUrl);
+      if (!fileResp.ok) {
+        throw new Error(`Impossible de télécharger le fichier résultat du batch (${fileResp.status})`);
+      }
+      return await streamJsonlResponses(fileResp, onItem);
+    }
+  }
+
+  throw new Error("Aucun résultat audio trouvé dans la réponse du batch.");
+}
+
+/**
  * Fetches and parses batch job results, extracting raw audio base64 for each episode.
  */
 export async function fetchBatchJobResults({ apiKey, batchData }) {

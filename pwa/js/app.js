@@ -1,6 +1,6 @@
 // Main Application Controller for Kids Podcast PWA
 import { CATEGORIES, DEFAULT_TRANSCRIPT_MODEL, DEFAULT_THINKING_LEVEL, DEFAULT_TTS_MODEL } from './prompts.js';
-import { generateScript, synthesizePodcastAudio, createTtsBatchJob, checkBatchJobStatus, fetchBatchJobResults } from './gemini.js';
+import { generateScript, synthesizePodcastAudio, createTtsBatchJob, checkBatchJobStatus, streamBatchJobResults } from './gemini.js';
 import { calculateCost } from './cost.js';
 import { formatTime, shareOrDownloadAudio, downloadAudioFileDirect, pcmBase64ToMp3Blob, getPcmDurationSeconds } from './audio.js';
 import { 
@@ -1052,9 +1052,10 @@ async function retrieveBatch(jobId) {
   console.log(`[KidsPodcasts Batch] ==========================================`);
 
   try {
-    showToast(`🔍 Récupération des données du batch (${totalEp} épisodes)...`, "info", 5000);
+    showToast(`🔍 Vérification et téléchargement en streaming (${totalEp} épisodes)...`, "info", 5000);
 
-    const checkRes = await checkBatchJobStatus({ apiKey: settings.apiKey, jobName: jobId, fullPayload: true });
+    // 1. Lightweight status check first (avoids downloading hundreds of MB if not done)
+    const checkRes = await checkBatchJobStatus({ apiKey: settings.apiKey, jobName: jobId, fullPayload: false });
     const st = (checkRes.state || '').replace('BATCH_STATE_', '').replace('JOB_STATE_', '');
     console.log(`[KidsPodcasts Batch] 📊 Statut retourné par l'API : "${st}" (done=${checkRes.done})`);
 
@@ -1064,69 +1065,77 @@ async function retrieveBatch(jobId) {
       return;
     }
 
-    showToast("📦 Analyse des données audio reçues...", "info", 3000);
-    console.log(`[KidsPodcasts Batch] ⚙️ Extraction des résultats audio via fetchBatchJobResults...`);
-    const results = await fetchBatchJobResults({ apiKey: settings.apiKey, batchData: checkRes.raw });
-    console.log(`[KidsPodcasts Batch] ✅ ${results.length} résultats bruts extraits du lot.`);
-
+    // 2. Stream each episode directly from the HTTP response (handles >512MB batches without V8 String limit)
     let savedCount = 0;
 
-    for (let i = 0; i < totalEp; i++) {
-      const ep = job.episodes[i];
-      const res = results.find(r => r.episodeId === ep.id) || results[i];
+    await streamBatchJobResults({
+      apiKey: settings.apiKey,
+      jobName: jobId,
+      onProgress: ({ mbReceived, itemCount }) => {
+        showToast(`📥 ${mbReceived.toFixed(0)} Mo reçus • ${itemCount}/${totalEp} épisodes encodés...`, "info", 2500);
+      },
+      onItem: async (res, index) => {
+        const ep = job.episodes.find(e => e.id === res.episodeId) || job.episodes[index] || {
+          category: res.metadata?.category || "Podcast",
+          theme: res.metadata?.theme || `Épisode ${index + 1}`,
+          age: Number(res.metadata?.age) || 6,
+          duration: Number(res.metadata?.duration) || 7,
+          scriptItems: []
+        };
 
-      console.log(`[KidsPodcasts Batch] ------------------------------------------`);
-      console.log(`[KidsPodcasts Batch] [${i + 1}/${totalEp}] Traitement épisode : "${ep.theme}" (${ep.category})`);
-      console.log(`[KidsPodcasts Batch] [${i + 1}/${totalEp}] Données audio trouvées : ${Boolean(res?.audioBase64)} (taille Base64 : ${res?.audioBase64 ? res.audioBase64.length : 0} caractères)`);
+        console.log(`[KidsPodcasts Batch] ------------------------------------------`);
+        console.log(`[KidsPodcasts Batch] [${index + 1}/${totalEp}] Traitement épisode : "${ep.theme}" (${ep.category})`);
 
-      if (res && res.audioBase64) {
-        showToast(`Conversion MP3 (${i + 1}/${totalEp}) : ${ep.theme}...`, "info", 2500);
+        if (res && res.audioBase64) {
+          showToast(`Conversion MP3 (${index + 1}/${totalEp}) : ${ep.theme}...`, "info", 2500);
 
-        console.log(`[KidsPodcasts Batch] [${i + 1}/${totalEp}] Encodage MP3 (lamejs 24kHz / 128kbps)...`);
-        const mp3Blob = pcmBase64ToMp3Blob(res.audioBase64, 24000, 128);
-        const binaryString = window.atob(res.audioBase64);
-        const durationSeconds = getPcmDurationSeconds(binaryString.length, 24000, 1, 16);
-        console.log(`[KidsPodcasts Batch] [${i + 1}/${totalEp}] Encodage réussi : durée ${durationSeconds}s, taille blob : ${(mp3Blob.size / 1024).toFixed(1)} Ko.`);
+          console.log(`[KidsPodcasts Batch] [${index + 1}/${totalEp}] Encodage MP3 (lamejs 24kHz / 128kbps)...`);
+          const mp3Blob = pcmBase64ToMp3Blob(res.audioBase64, 24000, 128);
+          const binaryString = window.atob(res.audioBase64);
+          const durationSeconds = getPcmDurationSeconds(binaryString.length, 24000, 1, 16);
+          console.log(`[KidsPodcasts Batch] [${index + 1}/${totalEp}] Encodage réussi : durée ${durationSeconds.toFixed(1)}s, taille blob : ${(mp3Blob.size / 1024).toFixed(1)} Ko.`);
 
-        const costData = calculateCost({
-          tokensInText: ep.scriptUsage?.promptTokens || 0,
-          tokensOutText: ep.scriptUsage?.candidatesTokens || 0,
-          textModel: settings.scriptModel || DEFAULT_TRANSCRIPT_MODEL,
-          audioDurationSeconds: durationSeconds,
-          ttsModel: settings.ttsModel || DEFAULT_TTS_MODEL,
-          audioInTokens: res.usage?.promptTokens,
-          audioOutTokens: res.usage?.candidatesTokens,
-          isBatch: true
-        });
+          const costData = calculateCost({
+            tokensInText: ep.scriptUsage?.promptTokens || 0,
+            tokensOutText: ep.scriptUsage?.candidatesTokens || 0,
+            textModel: settings.scriptModel || DEFAULT_TRANSCRIPT_MODEL,
+            audioDurationSeconds: durationSeconds,
+            ttsModel: settings.ttsModel || DEFAULT_TTS_MODEL,
+            audioInTokens: res.usage?.promptTokens,
+            audioOutTokens: res.usage?.candidatesTokens,
+            isBatch: true
+          });
 
-        console.log(`[KidsPodcasts Batch] [${i + 1}/${totalEp}] Sauvegarde dans la base IndexedDB...`);
-        await saveEpisode({
-          category: ep.category,
-          theme: ep.theme,
-          age: ep.age,
-          duration: ep.duration,
-          scriptItems: ep.scriptItems || [],
-          pedagogicalPlan: ep.pedagogicalPlan || null,
-          audioBlob: mp3Blob,
-          durationSeconds,
-          cost: costData.totalCost,
-          scriptCost: costData.scriptCost,
-          audioCost: costData.audioCost,
-          status: "Prêt"
-        });
+          await saveEpisode({
+            category: ep.category,
+            theme: ep.theme,
+            age: ep.age,
+            duration: ep.duration,
+            scriptItems: ep.scriptItems || [],
+            pedagogicalPlan: ep.pedagogicalPlan || null,
+            audioBlob: mp3Blob,
+            durationSeconds,
+            cost: costData.totalCost,
+            scriptCost: costData.scriptCost,
+            audioCost: costData.audioCost,
+            status: "Prêt"
+          });
 
-        savedCount++;
-        console.log(`[KidsPodcasts Batch] [${i + 1}/${totalEp}] ✅ Épisode "${ep.theme}" enregistré avec succès dans IndexedDB !`);
-      } else {
-        console.error(`[KidsPodcasts Batch] [${i + 1}/${totalEp}] ❌ Échec : aucune donnée audio pour "${ep.theme}". Erreur :`, res?.error || "Inconnu");
+          savedCount++;
+          await refreshEpisodesList();
+          console.log(`[KidsPodcasts Batch] [${index + 1}/${totalEp}] ✅ Épisode "${ep.theme}" enregistré dans IndexedDB !`);
+        } else {
+          console.error(`[KidsPodcasts Batch] [${index + 1}/${totalEp}] ❌ Échec : aucune donnée audio pour "${ep.theme}". Erreur :`, res?.error || "Inconnu");
+        }
       }
-    }
+    });
 
     console.log(`[KidsPodcasts Batch] ==========================================`);
     console.log(`[KidsPodcasts Batch] 🎉 Traitement terminé : ${savedCount}/${totalEp} épisodes sauvegardés.`);
-    console.log(`[KidsPodcasts Batch] Nettoyage du job ${jobId} dans localStorage...`);
 
-    deleteBatchJob(jobId);
+    if (savedCount > 0) {
+      deleteBatchJob(jobId);
+    }
     await refreshBatchJobsUI();
     await refreshEpisodesList();
 
